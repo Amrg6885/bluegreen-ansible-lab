@@ -1,0 +1,18 @@
+project_dir: "/opt/bluegreen"
+
+nginx_port: 8080
+app_port: 5678
+
+active_color: "blue"
+
+
+images:
+  nginx: "nginx:1.25-alpine"
+  app: "hashicorp/http-echo:1.0"
+
+
+blue_host_port: 18081
+green_host_port: 18082
+
+blue_text: "BLUE version is live"
+green_text: "GREEN version is live"

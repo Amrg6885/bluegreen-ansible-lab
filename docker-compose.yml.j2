@@ -1,0 +1,25 @@
+services:
+  nginx:
+    image: "{{ images.nginx }}"
+    container_name: bg_nginx
+    ports:
+      - "{{ nginx_port }}:80"
+    volumes:
+      - "{{ project_dir }}/default.conf:/etc/nginx/nginx.conf"
+    depends_on:
+      - app_blue
+      - app_green
+
+  app_blue:
+    image: "{{ images.app }}"
+    container_name: bg_app_blue
+    ports:
+      - "{{ blue_host_port }}:{{ app_port }}"
+    command: ["-listen=:{{ app_port }}", "-text={{ blue_text }}"]
+
+  app_green:
+    image: "{{ images.app }}"
+    container_name: bg_app_green
+    ports:
+      - "{{ green_host_port }}:{{ app_port }}"
+    command: ["-listen=:{{ app_port }}", "-text={{ green_text }}"]

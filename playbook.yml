@@ -1,0 +1,117 @@
+---
+- name: task to blue-green deployments 
+  hosts: all
+  become: yes
+  vars_files:
+    - vars.yml
+  tasks:
+    - name: check destribution version 
+      debug:
+        msg: " os distribution version is ----- {{ ansible_distribution }} "
+
+    - name: install  depenciess on centos distribution
+      yum:
+        name: "{{ item }}"
+        state: present
+      loop:
+        - ca-certificates
+        - curl
+        - gnupg
+        - python3-pip
+        - docker-ce
+        - docker-compose-plugin 
+        - containerd.io
+        - docker-ce-cli
+        - containerd.io
+
+
+    - name: install docker compose 
+      get_url:
+         url: "https://github.com/docker/compose/releases/latest/download/docker-compose-linux-x86_64"
+         dest: /usr/local/bin/docker-compose
+         mode: "0777"
+      when: ansible_distribution  in ['CentOS', 'Redhat']
+
+    - name: configure docker compose in centos or redhat 
+      file:
+        src: /usr/local/bin/docker-compose
+        dest: /usr/bin/docker-compose
+        mode: "0777"
+        state: link
+    - name : start and enable docker
+      service: 
+        name: docker 
+        state: started
+        enabled: yes
+
+    - name: check docker compose is up or not 
+      command: docker-compose --version
+      register: version 
+
+    - name: print compose version 
+      debug:
+        msg: "the version for compose >>>> is {{ version }}"
+#--------------    apply the normal version it is blue virgin ------
+#
+#1- make sure poriject directory is exist 
+    - name: apply poroject directory 
+      file:
+        path: "{{ project_dir }}"
+        state: directory
+        mode: "0777"
+
+    - name : render the compose templates
+      template:
+        src: docker-compose.yml.j2
+        dest: "{{ project_dir }}/docker-compose.yml"
+        mode: "0777"
+
+    - name: render nginx-conf
+      template:
+        src: nginx.conf.j2
+        dest: "{{ project_dir }}/default.conf"
+        mode: "0777"
+
+
+# start blue app version 
+    - name: 
+      command: docker compose up -d
+      args:
+        chdir: "{{ project_dir }}"
+
+#  test green version is reachable or not to be as a active version 
+  
+    - name: set variable for facts for green version
+      set_fact:
+        var_color: "{{ 'green' if active_color == 'blue' else 'blue' }}"
+          
+
+#   get url that will test 
+    - name: prepare URL to test 
+      set_fact:
+        test_url: "http://localhost:{{ green_host_port if var_color == 'green' else blue_host_port }}"
+
+
+    - name: test url
+      uri:
+        url: "{{ test_url }}"
+        return_content: yes
+      register: URL_Response_Status
+      retries: 10
+      delay: 2
+      until: "'GREEN' in URL_Response_Status.content"
+
+    - name: change active_color after url respond 
+      set_fact:
+        active_color: "{{ var_color }}"
+
+    #- Render nginx again with with update active_caolor value 
+
+    - name: nginx again 
+      template:
+        src: nginx.conf.j2 
+        dest: "{{ project_dir }}/default.conf"
+
+
+    - name : reload nginx container 
+      command: docker exec bg_nginx nginx -s reload
